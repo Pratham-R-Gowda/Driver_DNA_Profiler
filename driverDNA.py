@@ -5,8 +5,8 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
-from sklearn.decomposition import PCA
 from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
 import math
 
 st.set_page_config(page_title="F1 Driver DNA", page_icon="🧬", layout="wide")
@@ -16,7 +16,7 @@ st.markdown("Every Formula 1 driver tackles a corner differently. This unsupervi
 
 st.sidebar.header("🔧 Telemetry Controls")
 selected_year = st.sidebar.selectbox("Season", [2023, 2022], index=0)
-selected_track = st.sidebar.selector("Circuit", ["Italy", "Monaco", "Silverstone", "Spa", "Suzuka", "Bahrain"])
+selected_track = st.sidebar.selectbox("Circuit", ["Italy", "Monaco", "Silverstone", "Spa", "Suzuka", "Bahrain"])
 selected_session = st.sidebar.selectbox("Session", ["Q", "FP3", "FP2"], index=0, help="Qualifying (Q) usually shows the purest pushing driving style.")
 
 st.sidebar.divider()
@@ -26,28 +26,30 @@ st.sidebar.markdown("**The Three Tribes:**\n* **Point & Squirt:** High Brake/Thr
 def get_driver_dna(year, circuit, session_type):
     fastf1.Cache.enable_cache('f1_cache')
     session = fastf1.get_session(year, circuit, session_type)
-    session.load(telemetry=True, weather=False, message=False)
-
+    session.load(telemetry=True, weather=False, messages=False)
+    
+    # Grab the top 15 drivers (to filter out backmarkers/crashes)
     drivers = session.results['Abbreviation'].dropna().tolist()[:15]
     dna_data = []
-
+    
     for drv in drivers:
         try:
             fast_lap = session.laps.pick_drivers(drv).pick_fastest()
             tel = fast_lap.get_telemetry()
-
+            
             if tel.empty:
                 continue
-            
+                
             total_points = len(tel)
-
+            
+            # Extract DNA Metrics
             full_throttle = (tel['Throttle'] == 100).sum() / total_points
             braking = (tel['Brake'] > 0).sum() / total_points
             coasting = ((tel['Throttle'] == 0) & (tel['Brake'] == 0)).sum() / total_points
-
+            
             bottom_15 = int(total_points * 0.15)
             min_speed = tel.nsmallest(bottom_15, 'Speed')['Speed'].mean()
-
+            
             dna_data.append({
                 'Driver': drv,
                 'Throttle Aggression': full_throttle,
@@ -57,10 +59,10 @@ def get_driver_dna(year, circuit, session_type):
             })
         except Exception:
             continue
-
+            
     return pd.DataFrame(dna_data)
 
-with st.spinnner(f"Extracting 10Hz micro-telemetry for {selected_year} {selected_track}... (This takes a moment)"):
+with st.spinner(f"Extracting 10Hz micro-telemetry for {selected_year} {selected_track}... (This takes a moment)"):
     dna_df = get_driver_dna(selected_year, selected_track, selected_session)
 
 if dna_df.empty:
@@ -70,12 +72,15 @@ if dna_df.empty:
 features = ['Throttle Aggression', 'Braking Intensity', 'Coasting %', 'Cornering Speed']
 X = dna_df[features]
 
+# Scale features
 scaler = StandardScaler()
 X_scaled = scaler.fit_transform(X)
 
+# K-Means Clustering (3 Tribes)
 kmeans = KMeans(n_clusters=3, random_state=42, n_init=10)
 dna_df['Cluster'] = kmeans.fit_predict(X_scaled)
 
+# PCA for 2D plotting
 pca = PCA(n_components=2)
 X_pca = pca.fit_transform(X_scaled)
 dna_df['PCA_1'] = X_pca[:, 0]
