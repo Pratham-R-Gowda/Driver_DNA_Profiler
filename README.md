@@ -57,5 +57,5 @@ Want to see how the drivers change their style from Monaco (tight and slow) to M
 
 ```bash
 git clone https://github.com/Pratham-R-Gowda/Driver_DNA_Profiler.git
-cd driver-dna-profiler
+cd Driver_DNA_Profiler
 ```
